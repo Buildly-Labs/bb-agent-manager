@@ -138,7 +138,7 @@ Add to `.vscode/mcp.json` (or global MCP config):
       "command": "python",
       "args": ["${workspaceFolder}/mcp_server_stdio.py"],
       "env": {
-        "LABS_BASE_URL": "https://labs-api.buildly.io",
+        "LABS_BASE_URL": "https://labs.buildly.io",
         "BUILDLY_PRODUCT_UUID": "your-product-uuid"
       }
     }
@@ -185,13 +185,66 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
       "command": "python",
       "args": ["/absolute/path/to/mcp_server_stdio.py"],
       "env": {
-        "LABS_BASE_URL": "https://labs-api.buildly.io",
+        "LABS_BASE_URL": "https://labs.buildly.io",
         "LABS_API_TOKEN": "your-token"
       }
     }
   }
 }
 ```
+
+### Mode 4 — Network transport (HTTP/SSE) for LAN-wide access
+
+The stdio server only works for a locally-spawned subprocess. To share **one**
+server with multiple machines/editors on your network, run the SSE transport,
+which exposes the same tools over HTTP.
+
+```bash
+pip install -e ".[http]"          # adds uvicorn + starlette
+python mcp_server_http.py         # serves 0.0.0.0:8000 by default
+# HOST / PORT override the bind address
+```
+
+Endpoints: `GET /sse` (MCP client connects here), `POST /messages/`,
+`GET /health`, `GET /oauth/callback`.
+
+Point any remote MCP client at the `/sse` URL, e.g.:
+
+```json
+{
+  "servers": {
+    "buildly": {
+      "type": "sse",
+      "url": "http://bb-agent.home:8000/sse"
+    }
+  }
+}
+```
+
+Docker equivalents: `Dockerfile.http` and `docker-compose.network.yml`.
+
+### OAuth2 login (per-user tokens)
+
+By default every client shares whatever `LABS_API_TOKEN` the server was started
+with. For multi-user setups over the network transport, the server can instead
+authenticate **each user as themselves** via OAuth2 (authorization_code + PKCE):
+
+1. The client calls the `buildly_login` tool → the server returns an authorize URL.
+2. The user opens it, logs in to Buildly Labs, and approves.
+3. Buildly redirects to `<PUBLIC_BASE_URL>/oauth/callback`; the server exchanges
+   the code and binds the token to that MCP session (held in memory, no shared
+   token file).
+
+Enable it by setting these env vars before launching `mcp_server_http.py`:
+
+| Env var | Purpose |
+|---------|---------|
+| `LABS_OAUTH_CLIENT_ID` | OAuth client id (required to enable login) |
+| `LABS_OAUTH_CLIENT_SECRET` | OAuth client secret (server-side only) |
+| `PUBLIC_BASE_URL` | Externally reachable base for the redirect, e.g. `http://bb-agent.home:8000` (defaults to `http://localhost:8765`) |
+
+If `LABS_OAUTH_CLIENT_ID`/`SECRET` are unset, OAuth is disabled and the server
+falls back to the shared `LABS_API_TOKEN`.
 
 ---
 
@@ -209,7 +262,9 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 | Tool | Description |
 |------|-------------|
-| `buildly_login` | Authenticate with Buildly Labs |
+| `buildly_login` | Start authentication (returns an OAuth URL when OAuth is enabled) |
+| `buildly_logout` | Clear the session's stored token |
+| `buildly_auth_status` | Report the current authentication state |
 | `buildly_test_connection` | Test API connectivity |
 | `buildly_get_products` | List products |
 | `buildly_get_issues` | Fetch issues (filterable by product/status) |
@@ -312,14 +367,16 @@ python mcp_server_stdio.py
 ## Project structure
 
 ```
-mcp_server_stdio.py              ← thin launcher (use this)
+mcp_server_stdio.py              ← stdio launcher (local subprocess clients)
+mcp_server_http.py               ← SSE/HTTP launcher (network clients + OAuth)
 bb_agent_manager/
-  server.py                      ← MCP server core
+  server.py                      ← MCP server core (tool + resource registry)
   config.py                      ← BuildlySettings
-  mcp_server_stdio.py            ← console script entry point
+  oauth.py                       ← per-user OAuth2 (PKCE) for the HTTP transport
+  mcp_server_stdio.py            ← console script entry point (buildly-mcp)
   tools/
     devdocs.py                   ← devdocs_* tools
-    buildly_labs.py              ← Buildly Labs API tools
+    buildly_labs.py              ← Buildly Labs API tools (labs.buildly.io/api/v1)
     buildly_workflow.py          ← workflow tools
     buildly_env.py               ← environment + repo tools
     memory_tools.py              ← memory_* tools + resources
@@ -328,6 +385,8 @@ bb_agent_manager/
     markdown_memory.py           ← file-based implementation
 buildly_memory/                  ← persistent project memory (Git-tracked)
 devdocs/                         ← developer documentation
+Dockerfile / Dockerfile.http     ← stdio / HTTP container images
+docker-compose*.yml              ← local, prod, test, and network variants
 .env.example                     ← environment config template
 .vscode/mcp.json                 ← VS Code MCP config example
 ```

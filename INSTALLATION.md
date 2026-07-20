@@ -27,7 +27,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
       "command": "python3",
       "args": ["/absolute/path/to/buildly_mcp_server.py"],
       "env": {
-        "LABS_BASE_URL": "https://labs-api.buildly.io"
+        "LABS_BASE_URL": "https://labs.buildly.io"
       }
     }
   }
@@ -45,7 +45,7 @@ Edit `~/.claude.json` in your project directory:
       "command": "python3",
       "args": ["/absolute/path/to/buildly_mcp_server.py"],
       "env": {
-        "LABS_BASE_URL": "https://labs-api.buildly.io"
+        "LABS_BASE_URL": "https://labs.buildly.io"
       }
     }
   }
@@ -63,7 +63,7 @@ Edit `~/.cursor/mcp.json`:
       "command": "python3",
       "args": ["/absolute/path/to/buildly_mcp_server.py"],
       "env": {
-        "LABS_BASE_URL": "https://labs-api.buildly.io"
+        "LABS_BASE_URL": "https://labs.buildly.io"
       }
     }
   }
@@ -114,7 +114,7 @@ In Claude chat, try:
 
 ### Connection to Buildly Labs fails
 - Verify `LABS_BASE_URL` is set correctly in config
-- Test manually: `curl https://labs-api.buildly.io`
+- Test manually: `curl https://labs.buildly.io`
 
 ## For Developers
 
@@ -138,7 +138,7 @@ Example config for Claude Desktop (using Docker):
       "command": "docker",
       "args": ["exec", "-i", "buildly-agent-manager", "python3", "buildly_mcp_server.py"],
       "env": {
-        "LABS_BASE_URL": "https://labs-api.buildly.io"
+        "LABS_BASE_URL": "https://labs.buildly.io"
       }
     }
   }

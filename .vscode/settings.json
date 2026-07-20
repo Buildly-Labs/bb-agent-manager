@@ -1,193 +1,77 @@
 {
-  // BB Agent Manager VS Code Configuration
-  // Copy these settings to your VS Code settings.json or workspace settings
-  
-  "rest-client.environmentVariables": {
-    "$shared": {
-      "baseUrl": "http://localhost:8001",
-      "provider": "ollama",
-      "model": "deepseek-coder:6.7b"
-    },
-    "ollama": {
-      "provider": "ollama", 
-      "model": "deepseek-coder:6.7b",
-      "systemPrompt": "You are a Buildly development assistant. Use available tools when appropriate for code review, documentation, and development tasks."
-    },
-    "gemini": {
-      "provider": "gemini",
-      "model": "gemini-1.5-pro", 
-      "systemPrompt": "You are a Buildly development assistant specialized in Python, FastAPI, and documentation. Use the update_devdocs tool when documenting code changes."
-    }
-  },
-  
-  // Terminal settings for better Python development
-  "terminal.integrated.env.linux": {
-    "BB_AM_DEFAULT_PROVIDER": "ollama",
-    "OLLAMA_BASE_URL": "http://localhost:11434/v1",
-    "OLLAMA_MODEL": "deepseek-coder:6.7b"
-  },
-  
-  // Python extension settings
-  "python.defaultInterpreterPath": "./venv/bin/python",
+  // BB Agent Manager — VS Code workspace settings
+
+  // Python
+  "python.defaultInterpreterPath": "./.venv/bin/python",
   "python.terminal.activateEnvironment": true,
   "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests"],
   "python.testing.unittestEnabled": false,
-  "python.linting.enabled": true,
-  "python.linting.pylintEnabled": true,
-  "python.formatting.provider": "black",
-  
-  // File associations for HTTP requests
+
+  // File associations for the .http test files
   "files.associations": {
     "*.http": "http",
     "*.rest": "http"
   },
-  
-  // Recommended extensions for BB Agent development
+
   "extensions.recommendations": [
     "ms-python.python",
-    "ms-python.black-formatter", 
-    "ms-python.pylint",
+    "ms-python.black-formatter",
     "humao.rest-client",
-    "rangav.vscode-thunder-client",
-    "ms-vscode.vscode-json",
     "redhat.vscode-yaml",
     "ms-vscode-remote.remote-containers"
   ],
-  
-  // Tasks configuration for common operations
+
+  // Common tasks
   "tasks.version": "2.0.0",
   "tasks.tasks": [
     {
-      "label": "Start BB Agent Server",
-      "type": "shell", 
+      "label": "Run MCP server (stdio)",
+      "type": "shell",
       "command": "python",
-      "args": ["test_server.py"],
+      "args": ["mcp_server_stdio.py"],
       "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "new"
-      },
+      "presentation": { "reveal": "always", "panel": "new" },
       "problemMatcher": []
     },
     {
-      "label": "Start Ollama Server",
+      "label": "Run MCP server (HTTP/SSE)",
       "type": "shell",
-      "command": "ollama",
-      "args": ["serve"],
+      "command": "python",
+      "args": ["mcp_server_http.py"],
       "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always", 
-        "focus": false,
-        "panel": "new"
-      },
+      "presentation": { "reveal": "always", "panel": "new" },
       "problemMatcher": []
     },
     {
-      "label": "Chat with BB Agent",
-      "type": "shell",
-      "command": "python", 
-      "args": ["chat_client.py", "--provider", "ollama"],
-      "group": "test",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": true,
-        "panel": "new"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Run BB Agent Tests",
+      "label": "Run tests",
       "type": "shell",
       "command": "python",
       "args": ["-m", "pytest", "tests/", "-v"],
       "group": "test",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared"
-      },
+      "presentation": { "reveal": "always", "panel": "shared" },
       "problemMatcher": "$python"
-    },
-    {
-      "label": "BB Agent: Write Docs",
-      "type": "shell",
-      "command": "curl",
-      "args": [
-        "-X", "POST",
-        "http://localhost:8001/agent/mcp/invoke",
-        "-H", "Content-Type: application/json",
-        "-d", "{\"name\":\"devdocs_write\",\"arguments\":{\"filename\":\"${input:filename}\",\"content\":\"${input:content}\"}}"
-      ],
-      "group": "test",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": true,
-        "panel": "new"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "BB Agent: List Docs",
-      "type": "shell",
-      "command": "curl",
-      "args": [
-        "-X", "POST", 
-        "http://localhost:8001/agent/mcp/invoke",
-        "-H", "Content-Type: application/json",
-        "-d", "{\"name\":\"devdocs_list\",\"arguments\":{}}"
-      ],
-      "group": "test",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": true,
-        "panel": "new"
-      },
-      "problemMatcher": []
     }
   ],
-  
-  // Launch configurations for debugging
+
+  // Debug configurations
   "launch.version": "0.2.0",
   "launch.configurations": [
     {
-      "name": "Debug BB Agent Server",
+      "name": "Debug MCP server (stdio)",
       "type": "python",
       "request": "launch",
-      "program": "${workspaceFolder}/test_server.py",
+      "program": "${workspaceFolder}/mcp_server_stdio.py",
       "console": "integratedTerminal",
-      "env": {
-        "DEBUG": "1",
-        "LOG_LEVEL": "DEBUG"
-      }
+      "env": { "DEBUG": "1", "LOG_LEVEL": "DEBUG" }
     },
     {
-      "name": "Debug Chat Client",
-      "type": "python", 
+      "name": "Debug MCP server (HTTP/SSE)",
+      "type": "python",
       "request": "launch",
-      "program": "${workspaceFolder}/chat_client.py",
-      "args": ["--provider", "ollama"],
-      "console": "integratedTerminal"
-    }
-  ],
-  
-  // Input prompts for BB Agent tasks
-  "inputs": [
-    {
-      "id": "filename",
-      "type": "promptString",
-      "description": "Documentation filename (e.g., api.md)"
-    },
-    {
-      "id": "content",
-      "type": "promptString",
-      "description": "Documentation content"
+      "program": "${workspaceFolder}/mcp_server_http.py",
+      "console": "integratedTerminal",
+      "env": { "DEBUG": "1", "LOG_LEVEL": "DEBUG" }
     }
   ]
 }

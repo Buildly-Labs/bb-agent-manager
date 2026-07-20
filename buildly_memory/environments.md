@@ -3,7 +3,7 @@
 ## Local development
 
 - **BUILDLY_ENV_NAME**: `local`
-- **LABS_BASE_URL**: `https://labs-api.buildly.io` (or your local instance)
+- **LABS_BASE_URL**: `https://labs.buildly.io` (or your local instance)
 - **Notes**: Use Ollama for local model inference; set `BUILDLY_PRODUCT_UUID` for product-scoped tools
 
 ## Staging
@@ -14,7 +14,7 @@
 ## Production
 
 - **BUILDLY_ENV_NAME**: `production`
-- **LABS_BASE_URL**: `https://labs-api.buildly.io`
+- **LABS_BASE_URL**: `https://labs.buildly.io`
 
 ## Environment variables required
 
