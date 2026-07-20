@@ -31,7 +31,3 @@ class BuildlySettings(BaseModel):
     # Logging
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
     debug: bool = os.getenv("DEBUG", "0") == "1"
-
-
-# Keep backward-compat alias so existing plugin code doesn't break
-AgentSettings = BuildlySettings

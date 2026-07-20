@@ -9,9 +9,22 @@ description = "Buildly MCP Server — model-agnostic context, memory, and workfl
 authors = [{name="Buildly Labs", email="dev@buildly.io"}]
 requires-python = ">=3.11"
 dependencies = [
-  "mcp>=1.0.0",     # Official MCP Python SDK
-  "httpx>=0.27",    # Buildly Labs API calls
-  "pydantic>=2.0",  # Settings and validation
+  "mcp>=1.0.0",           # Official MCP Python SDK
+  "httpx>=0.27",          # Buildly Labs API calls
+  "pydantic>=2.0",        # Settings and validation
+  "python-dotenv>=1.0",   # .env loading
+]
+
+[project.optional-dependencies]
+# Network transport: `mcp_server_http.py` (SSE/HTTP + OAuth2 browser login)
+http = [
+  "uvicorn[standard]>=0.24",
+  "starlette>=0.37",
+]
+dev = [
+  "pytest>=7.4",
+  "pytest-asyncio>=0.21",
+  "pytest-cov>=4.1",
 ]
 
 [project.scripts]

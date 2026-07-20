@@ -1,30 +1,12 @@
-# Core BB Agent Manager Dependencies
-fastapi>=0.104.0
-uvicorn[standard]>=0.24.0
-pydantic>=2.4.0
-aiohttp>=3.8.0
-httpx>=0.25.0
+# Buildly MCP Server — runtime dependencies
+# Prefer `pip install -e .` (reads pyproject.toml). This file mirrors it.
+
+# Core (stdio MCP server)
+mcp>=1.0.0
+httpx>=0.27.0
+pydantic>=2.0.0
 python-dotenv>=1.0.0
 
-# LLM Provider Support
-google-generativeai>=0.3.0
-openai>=1.0.0
-anthropic>=0.34.0
-
-# Development Tools
-requests>=2.31.0
-pyyaml>=6.0.0
-
-# Chat Client Dependencies
-rich>=13.0.0
-click>=8.1.0
-
-# Testing
-pytest>=7.4.0
-pytest-asyncio>=0.21.0
-pytest-cov>=4.1.0
-
-# Code Quality
-black>=23.0.0
-pylint>=2.17.0
-isort>=5.12.0
+# Network transport (mcp_server_http.py — SSE/HTTP + OAuth)
+uvicorn[standard]>=0.24.0
+starlette>=0.37.0
