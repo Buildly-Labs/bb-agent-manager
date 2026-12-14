@@ -2,6 +2,14 @@
 
 **Status:** Draft · **Date:** 2026-08-23 · **Owner:** Greg Lind
 
+> **⏳ Build numbering on hold (2026-08-23):** the Labs API is being updated to
+> add **semantic release numbers tied to the RAD micro-release (build) process**.
+> Anything depending on build *numbering* — `buildly_next_build_number`,
+> `buildly_get_builds`/`get_build`, `buildly_build_report`,
+> `buildly_sync_github_releases`, and the metadata-stamping convention — is
+> **provisional** until that update lands. The **release**, **repository
+> linking**, and **coding-standards** work below is independent and proceeds now.
+
 Design for four connected capabilities requested by users:
 
 1. **Per-product/repo linking** — reliable binding of each Buildly product to its repo(s) and coding standards.
@@ -66,11 +74,16 @@ New MCP tools that map 1:1 to existing Labs endpoints. No Labs backend change.
 | `buildly_get_release` | `GET /releases/{uuid}` (+ cycle-summary) | Release detail + rollup |
 | `buildly_get_builds` | `GET /rad/api/micro-releases` | List builds (micro-releases), newest first |
 | `buildly_get_build` | `GET /rad/github/{micro_uuid}` | Build detail + GitHub-linked changes |
-| `buildly_assign_release` | `POST /audit/{product}/bulk/assign-release` | Bulk-tag resolved items to a release |
+| `buildly_assign_release` | `POST /audit/{product}/bulk/assign-release` (form-encoded) | Bulk-tag resolved items to a release |
 | `buildly_get_product_repositories` | `GET /products/{uuid}/repositories` | List linked repos |
 | `buildly_link_repository` | `POST /products/{uuid}/repositories/link` | Bind repo ↔ product |
+| `buildly_sync_project_link` | (reconciles local ↔ Labs) | Compare/repair local vs Labs repo link |
 | `buildly_get_design_system` | `GET /api/v1/design-system/{product_id}` | Read coding standards |
-| `buildly_sync_github_releases` | `POST /rad/github/sync` | Pull commits/PRs → builds |
+| `buildly_get_builds` ⏳ | `GET /rad/api/micro-releases` | List builds *(build numbering pending API)* |
+| `buildly_get_build` ⏳ | `GET /rad/github/{micro_uuid}` | Build detail *(pending API)* |
+| `buildly_sync_github_releases` ⏳ | `POST /rad/github/sync` | Pull commits/PRs → builds *(pending API)* |
+
+⏳ = provisional, pending the Labs semantic-release/RAD-numbering update.
 
 Plus enrichment of existing tools:
 - `buildly_update_issue_status`: when status → resolved, accept optional `release_uuid` / `build` and write them (native field + `metadata`).
@@ -104,7 +117,11 @@ Two layers, kept in sync:
 1. **Authoritative (Labs):** `POST /products/{uuid}/repositories/link` — the product's real repo list, visible in the web UI.
 2. **Local (MCP):** the existing `buildly_remember_project_link` (`buildly_memory/project_links.md`) for fast offline lookup and repo→product resolution in a session.
 
-`buildly_get_project_link` should reconcile the two: prefer Labs, fall back to local, and offer to push a local-only link up via `link_repository`.
+`buildly_sync_project_link` reconciles the two: it reads Labs' authoritative
+repository list for the product, reports whether the current repo is linked
+there and/or locally, mirrors a Labs link down into local memory when missing,
+and (with `push=true`) links a local-only repo up to Labs so both agree. Repo
+URLs are compared normalized (SSH vs HTTPS, `.git` suffix, and case are ignored).
 
 **Coding standards** attach to the product via the **design-system** endpoints. `buildly_get_design_system` pulls them so the AI codes to the product's standards; `POST .../design-system/{id}/context` can push repo-derived conventions back.
 

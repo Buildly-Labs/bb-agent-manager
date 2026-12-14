@@ -14,20 +14,34 @@ Model (see devdocs/RELEASE_BUILD_MANAGEMENT.md):
 
 Auth and HTTP handling reuse the helpers in buildly_labs so token resolution
 (arg -> per-session OAuth -> env -> ~/.buildly/token) stays identical.
+
+PROVISIONAL: the build/micro-release tools (get_builds, get_build,
+next_build_number, build_report, sync_github_releases) depend on the semantic
+release-number + RAD micro-release scheme currently being added to the Labs API.
+They are usable for what works today but their build-number handling and
+response shapes will be finalized once that API update lands. The release,
+repository, and design-system tools do not depend on that change.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import httpx
 from mcp.types import Tool
 
 from bb_agent_manager.tools.buildly_labs import (
     _api,
+    _auth_headers,
     _extract_items,
     _get,
     _get_token,
     _send,
+)
+from bb_agent_manager.tools.buildly_env import (
+    _current_repo_identifiers,
+    _read_links,
+    _remember_project_link,
 )
 
 if TYPE_CHECKING:
@@ -79,6 +93,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="buildly_get_builds",
         description=(
+            "[PROVISIONAL — build numbering pending a Labs API update] "
             "List builds (micro-releases) for a product, newest first. A build is a "
             "change set that shipped; each is related to a parent release. The most "
             "recent one is flagged is_latest_build=true."
@@ -99,6 +114,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="buildly_get_build",
         description=(
+            "[PROVISIONAL — build numbering pending a Labs API update] "
             "Get one build (micro-release) with its GitHub-linked changes: the "
             "commits/PRs and the issues/features/tasks resolved in it."
         ),
@@ -114,6 +130,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="buildly_next_build_number",
         description=(
+            "[PROVISIONAL — build numbering pending a Labs API update] "
             "Return the next build number for a product (current max + 1). Use this "
             "when resolving or shipping work so the build number always increases. "
             "Also reports the current latest build."
@@ -150,6 +167,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="buildly_build_report",
         description=(
+            "[PROVISIONAL — build numbering pending a Labs API update] "
             "Report what shipped: the issues/features/tasks resolved in a given build "
             "or release, plus how many builds are in the release and which is latest. "
             "Feeds changelogs, boards, and 'what's in the latest build' views."
@@ -167,6 +185,7 @@ TOOLS: list[Tool] = [
     Tool(
         name="buildly_sync_github_releases",
         description=(
+            "[PROVISIONAL — build numbering pending a Labs API update] "
             "Trigger a GitHub sync so recent commits/PRs are turned into builds "
             "(micro-releases) in Labs. Run after merges to keep build history current."
         ),
@@ -207,6 +226,29 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="buildly_sync_project_link",
+        description=(
+            "Reconcile the local repo<->product link with Labs' authoritative repository "
+            "list for the product. Reports whether the current repo is linked in Labs, "
+            "and (with push=true) links a local-only repo up to Labs so both agree."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "access_token": _ACCESS_TOKEN,
+                "product_id": _PRODUCT_ID,
+                "repo_url": {
+                    "type": "string",
+                    "description": "Repo URL to reconcile (defaults to the current git origin)",
+                },
+                "push": {
+                    "type": "boolean",
+                    "description": "If true, link a local-only repo up to Labs (default false: report only)",
+                },
+            },
+        },
+    ),
+    Tool(
         name="buildly_get_design_system",
         description=(
             "Read a product's design system / coding standards from Buildly Labs so "
@@ -231,6 +273,24 @@ TOOL_NAMES: set[str] = {t.name for t in TOOLS}
 
 def _product(arguments: dict, settings: "BuildlySettings") -> str | None:
     return arguments.get("product_id") or settings.buildly_product_uuid or None
+
+
+async def _post_form(url: str, token: str | None, data: dict[str, Any]) -> dict[str, Any]:
+    """POST application/x-www-form-urlencoded (some Labs endpoints require this).
+
+    httpx encodes list values as repeated keys (finding_uuids=a&finding_uuids=b),
+    which is what the bulk-assign endpoint expects.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            r = await client.post(url, data=data, headers=_auth_headers(token))
+            r.raise_for_status()
+            ct = r.headers.get("content-type", "")
+            return {"status": "ok", "data": r.json() if "json" in ct else r.text[:500]}
+    except httpx.HTTPStatusError as exc:
+        return {"error": f"HTTP {exc.response.status_code}", "detail": exc.response.text[:500]}
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc)}
 
 
 def _build_release_uuid(build: dict) -> str | None:
@@ -348,13 +408,11 @@ async def handle(name: str, arguments: dict, settings: "BuildlySettings") -> dic
     if name == "buildly_assign_release":
         if not product:
             return {"error": "product_id is required (set BUILDLY_PRODUCT_UUID or pass product_id)."}
-        # Labs bulk-assign takes form-encoded finding_uuids + release_uuid.
-        payload = {
-            "finding_uuids": arguments["item_uuids"],
-            "release_uuid": arguments["release_uuid"],
-        }
-        return await _send(
-            f"{site_root}/audit/{product}/bulk/assign-release", "POST", token, payload
+        # Labs bulk-assign takes form-encoded finding_uuids (repeated) + release_uuid.
+        return await _post_form(
+            f"{site_root}/audit/{product}/bulk/assign-release",
+            token,
+            {"finding_uuids": arguments["item_uuids"], "release_uuid": arguments["release_uuid"]},
         )
 
     if name == "buildly_build_report":
@@ -379,12 +437,93 @@ async def handle(name: str, arguments: dict, settings: "BuildlySettings") -> dic
             f"{site_root}/products/{product}/repositories/link", "POST", token, payload
         )
 
+    if name == "buildly_sync_project_link":
+        return await _sync_project_link(site_root, token, product, arguments, settings)
+
     if name == "buildly_get_design_system":
         if not product:
             return {"error": "product_id is required (set BUILDLY_PRODUCT_UUID or pass product_id)."}
         return await _get(f"{api}/design-system/{product}", token)
 
     return {"error": f"Unknown release/build tool: {name}"}
+
+
+def _norm_repo(url: str) -> str:
+    """Normalize a repo URL for comparison (strip scheme, .git, trailing slash)."""
+    if not url:
+        return ""
+    u = url.strip().rstrip("/")
+    if u.endswith(".git"):
+        u = u[:-4]
+    for prefix in ("https://", "http://", "git@", "ssh://git@"):
+        if u.startswith(prefix):
+            u = u[len(prefix):]
+            break
+    return u.replace(":", "/").lower()
+
+
+async def _sync_project_link(
+    site_root: str, token: str | None, product: str | None, arguments: dict, settings
+) -> dict:
+    """Compare the local repo<->product link with Labs' authoritative repo list."""
+    if not product:
+        return {"error": "product_id is required (set BUILDLY_PRODUCT_UUID or pass product_id)."}
+
+    repo_url = arguments.get("repo_url")
+    if not repo_url:
+        repo_url, _ = _current_repo_identifiers(settings)
+    if not repo_url:
+        return {"error": "No repo_url given and could not determine the current git origin."}
+
+    # Labs authoritative list
+    labs = await _get(f"{site_root}/products/{product}/repositories", token)
+    if "error" in labs:
+        return labs
+    labs_repos = _extract_items(labs.get("data"))
+    labs_urls = {
+        _norm_repo(r.get("repo_url") or r.get("url") or r.get("html_url") or "")
+        for r in labs_repos
+    }
+    target = _norm_repo(repo_url)
+    linked_in_labs = target in labs_urls and target != ""
+
+    # local link presence
+    local_entries = _read_links(settings).get("entries", [])
+    linked_locally = any(_norm_repo(e.get("repo_url", "")) == target for e in local_entries)
+
+    result: dict[str, Any] = {
+        "status": "ok",
+        "product_id": product,
+        "repo_url": repo_url,
+        "linked_in_labs": linked_in_labs,
+        "linked_locally": linked_locally,
+        "labs_repository_count": len(labs_repos),
+    }
+
+    if linked_in_labs:
+        result["message"] = "Repo is linked in Labs (authoritative)."
+        if not linked_locally:
+            # mirror down so future offline lookups agree
+            _remember_project_link({"repo_url": repo_url, "product_uuid": product}, settings)
+            result["local_mirror"] = "created"
+        return result
+
+    # local-only (or neither)
+    if arguments.get("push"):
+        pushed = await _send(
+            f"{site_root}/products/{product}/repositories/link", "POST", token, {"repo_url": repo_url}
+        )
+        result["push"] = pushed
+        result["message"] = (
+            "Linked local repo up to Labs." if "error" not in pushed
+            else "Push to Labs failed; see 'push'."
+        )
+    else:
+        result["message"] = (
+            "Repo is NOT linked in Labs. Re-run with push=true to link it, "
+            "or use buildly_link_repository."
+        )
+    return result
 
 
 async def _build_report(
